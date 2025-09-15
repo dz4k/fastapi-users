@@ -355,13 +355,11 @@ class BaseUserManager(Generic[models.UP, models.ID]):
 
         return verified_user
 
-    async def forgot_password(
-        self, user: models.UP, request: Optional[Request] = None
+    def generate_password_reset_token(
+        self, user: models.UP
     ) -> None:
         """
-        Start a forgot password request.
-
-        Triggers the on_after_forgot_password handler on success.
+        Create a password reset token.
 
         :param user: The user that forgot its password.
         :param request: Optional FastAPI request that
@@ -376,12 +374,31 @@ class BaseUserManager(Generic[models.UP, models.ID]):
             "password_fgpt": self.password_helper.hash(user.hashed_password),
             "aud": self.reset_password_token_audience,
         }
-        token = generate_jwt(
+        return generate_jwt(
             token_data,
             self.reset_password_token_secret,
             self.reset_password_token_lifetime_seconds,
         )
-        await self.on_after_forgot_password(user, token, request)
+
+
+    async def forgot_password(
+        self, user: models.UP, request: Optional[Request] = None
+    ) -> None:
+        """
+        Start a forgot password request.
+
+        Triggers the on_after_forgot_password handler on success.
+
+        :param user: The user that forgot its password.
+        :param request: Optional FastAPI request that
+        triggered the operation, defaults to None.
+        :raises UserInactive: The user is inactive.
+        """
+        await self.on_after_forgot_password(
+            user,
+            self.generate_password_reset_token(user),
+            request
+        )
 
     async def reset_password(
         self, token: str, password: str, request: Optional[Request] = None
